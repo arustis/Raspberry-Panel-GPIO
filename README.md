@@ -1,6 +1,6 @@
 # Panel GPIO para Raspberry Pi
 
-Interfaz gráfica en **Python y Tkinter** para probar 22 zonas de entrada, un Botón de Llamado, nueve actuadores y los dispositivos I2C **MCP23017** y **DS3231**.
+Interfaz gráfica en **Python y Tkinter** para probar 22 zonas de entrada, un Botón de Llamado, nueve actuadores y los dispositivos I2C **MCP23017** y **DS3231**, y el ADC **MCP3008** por SPI0.
 
 El panel muestra las entradas en recuadros de colores y permite activar o desactivar cada actuador con un botón. Incluye un acceso directo para abrir la ventana desde el escritorio, sin usar un IDE.
 
@@ -29,7 +29,7 @@ La configuración de referencia es una **Raspberry Pi 4 Model B**, con **Debian 
 | Bus I2C 1 habilitado | Acceso mediante `/dev/i2c-1` |
 | Permisos GPIO e I2C | Ejecución con el usuario habitual |
 
-La compatibilidad con otros modelos, incluida Raspberry Pi 5, y con otras versiones del sistema requiere validación. El modo real necesita ejecutarse en la Raspberry; el modo de simulación no requiere `smbus2` ni `RPi.GPIO`.
+La compatibilidad con otros modelos, incluida Raspberry Pi 5, y con otras versiones del sistema requiere validación. El modo real necesita ejecutarse en la Raspberry; el modo de simulación no requiere `smbus2`, `spidev` ni `RPi.GPIO`.
 
 ## Instalación
 
@@ -97,7 +97,7 @@ if [ ! -x "$PANEL_VENV/bin/python" ]; then
     /usr/bin/python3 -m venv --system-site-packages "$PANEL_VENV"
 fi
 
-"$PANEL_VENV/bin/python" -m pip install smbus2 "RPi.GPIO==0.7.1"
+"$PANEL_VENV/bin/python" -m pip install smbus2 spidev "RPi.GPIO==0.7.1"
 ```
 
 La opción `--system-site-packages` permite aprovechar las bibliotecas del sistema. Tkinter se instala mediante APT; `smbus2` y `RPi.GPIO` se instalan en el entorno virtual.
@@ -153,6 +153,31 @@ Al iniciar se configuran las salidas disponibles en OFF. **Cerrar** y **Reconect
 - **Reconectar hardware:** cierra y vuelve a abrir los recursos, ordenando OFF a los actuadores.
 
 Las operaciones y sus errores aparecen en **Resultados y diagnóstico**. Las lecturas fallidas se muestran en gris.
+
+### MCP3008: batería y fuente
+
+La pestaña **MCP3008** lee exclusivamente **CH0 (batería)** y **CH1 (fuente)** en modo single-ended. Muestra el valor digital (0–1023) y la tensión nominal de cada canal. Se actualiza con el monitoreo y **Leer una vez**; la pausa conserva la última lectura. Un error muestra **SIN LECTURA**, sin conservar un valor anterior como actual. Los errores SPI se detallan en **I2C y reloj**; **Reconectar hardware** reabre SPI y ordena OFF a los actuadores.
+
+Habilitá **Interface Options → SPI** con `sudo raspi-config`, instalá `spidev` en el mismo entorno del lanzador (incluido en el bloque de instalación) y comprobá acceso a `/dev/spidev0.0`. Si el dispositivo pertenece al grupo `spi`, agregá tu usuario a ese grupo y volvé a iniciar sesión. Se usa SPI0/CE0, modo 0, a 100 kHz.
+
+| Señal | GPIO BCM | Pin físico |
+| --- | --- | --- |
+| CS / CE0 | 8 | 24 |
+| MISO | 9 | 21 |
+| MOSI | 10 | 19 |
+| SCK | 11 | 23 |
+
+VREF y VDD son **5 V**. Cada entrada tiene **100 kΩ arriba y 47 kΩ abajo**. La conversión nominal es:
+
+```text
+Ventrada = lectura × (5 / 1024) × (147 / 47)
+```
+
+El límite nominal es **15,64 V**; el código 1023 equivale a aproximadamente **15,62 V** con esta fórmula. A **16 V**, el divisor entrega **5,12 V**, por encima de VREF/VDD: la medición se satura. Con 1023 aparece **POSIBLE SATURACIÓN**; el ADC no permite distinguir una entrada al límite de otra superior ni recuperar su tensión real. Para medir 16 V hay que adecuar el divisor y la protección, considerando tolerancias.
+
+**Adaptación de niveles:** con VDD de 5 V, MISO no debe conectarse directamente a los GPIO de la Raspberry, que no toleran 5 V. Usá adaptación de niveles adecuada para SPI en ambos sentidos y masa común. El divisor analógico no adapta las señales SPI. Las tensiones calculadas dependen de VREF real, tolerancias y carga de las entradas; con este divisor de alta impedancia conviene validar el asentamiento y la precisión en hardware. Una transferencia SPI exitosa no detecta por sí sola un ADC ausente o desconectado.
+
+En `--demo`, dos deslizadores permiten probar 0–1023 y el aviso de saturación sin acceder al hardware. Para ejecutar las pruebas de lógica: `python3 -m unittest discover -s tests -v`.
 
 ## Correspondencia de pines
 

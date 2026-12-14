@@ -60,7 +60,7 @@ Modem: GPIO14, pin 8
 Canal 1: GPIO25, pin 22
 Canal 2: GPIO24, pin 18
 Las otras zonas mantienen su asignación en MCP23017 a dirección 0x20.
-ID_SD debe estar libre de HAT y GPIO15 libre de UART.
+ID_SD e ID_SC deben estar libres de HAT y GPIO14/GPIO15 libres de UART.
 Entradas activas en bajo: el contacto conecta a GND.
 
 SI NO ABRE
@@ -84,3 +84,18 @@ El acceso de escritorio abre siempre el modo real.
 VALIDACIÓN
 Pruebas de lógica con hardware simulado y pruebas de la ventana en una
 pantalla virtual. Falta validar en la Raspberry Pi y los módulos conectados.
+
+MCP3008 POR SPI0
+Habilite SPI y agregue spidev al entorno Python del lanzador.
+Se usa /dev/spidev0.0, modo 0, 100 kHz; requiere permisos de acceso.
+CS GPIO8/pin24, MISO GPIO9/pin21, MOSI GPIO10/pin19, SCK GPIO11/pin23.
+Solo CH0 (batería) y CH1 (fuente), lectura digital 0..1023.
+VREF = VDD = 5 V; divisor 100 kΩ arriba / 47 kΩ abajo.
+Ventrada = lectura * (5/1024) * (147/47).
+Límite nominal 15,64 V, máximo calculado 15,62 V (1023).
+A 16 V llegan 5,12 V al ADC: supera VREF/VDD y se satura.
+El aviso con 1023 no permite calcular cuánto se excedió el rango.
+Para medir 16 V, adecuar divisor/protección.
+Se requiere adaptación de niveles SPI: los GPIO Raspberry no toleran 5 V.
+El divisor analógico no protege MISO. Usar masa común.
+En simulación hay deslizadores para probar ambos canales y saturación.

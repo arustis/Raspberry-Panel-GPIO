@@ -40,6 +40,31 @@ ACTUATOR_NAMES = {
     9: "Canal 2",
 }
 
+# SPI0, CE0: CS GPIO8/pin24, MISO GPIO9/pin21,
+# MOSI GPIO10/pin19, SCK GPIO11/pin23.
+ADC_CHANNELS = {0: "Batería", 1: "Fuente"}
+ADC_VREF = 5.0
+ADC_DIVIDER_RATIO = 147 / 47
+ADC_INPUT_LIMIT = ADC_VREF * ADC_DIVIDER_RATIO
+
+
+def adc_voltage(raw):
+    """Conversión nominal de 10 bits, con denominador 1024."""
+    if not isinstance(raw, int) or not 0 <= raw <= 1023:
+        raise ValueError('Lectura MCP3008 fuera de 0..1023.')
+    return raw * (ADC_VREF / 1024) * ADC_DIVIDER_RATIO
+
+
+def read_mcp3008(spi, channel):
+    """Lee exclusivamente CH0/CH1, single-ended, SPI modo 0."""
+    if channel not in ADC_CHANNELS:
+        raise ValueError('Solo se permiten CH0 y CH1.')
+    reply = spi.xfer2([1, (8 | channel) << 4, 0])
+    if len(reply) != 3:
+        raise ValueError('Respuesta MCP3008 incompleta.')
+    return ((reply[1] & 3) << 8) | reply[2]
+
+
 IODIRA = 0x00
 
 IODIRB = 0x01
@@ -214,12 +239,29 @@ class HardwareBackend:
     def __init__(self):
         self.gpio = None
         self.bus = None
+        self.spi = None
         self.inputs = set()
         self.outputs = set()
         self.errors = {}
         self.mcp_ready = False
 
     def connect(self):
+        try:
+            import spidev
+            self.spi = spidev.SpiDev()
+            self.spi.open(0, 0)
+            self.spi.mode = 0
+            self.spi.max_speed_hz = 100_000
+        except Exception as error:
+            self.errors['SPI0'] = (
+                f'{error}. Revise spidev, SPI habilitado y permisos de /dev/spidev0.0; use Reconectar.'
+            )
+            if self.spi is not None:
+                try:
+                    self.spi.close()
+                except Exception:
+                    pass
+            self.spi = None
         try:
             self.gpio = get_raspberry_gpio()
             self.gpio.setmode(self.gpio.BCM)
@@ -263,7 +305,20 @@ class HardwareBackend:
             self.errors[f'GPIO{pin}'] = str(error)
             return None
 
+    def read_adc(self):
+        readings = {channel: None for channel in ADC_CHANNELS}
+        if self.spi is not None:
+            for channel in ADC_CHANNELS:
+                key = f'MCP3008 CH{channel}'
+                try:
+                    readings[channel] = read_mcp3008(self.spi, channel)
+                    self.errors.pop(key, None)
+                except Exception as error:
+                    self.errors[key] = str(error)
+        return readings
+
     def snapshot(self):
+        adc = self.read_adc()
         zones = {number: None for number in range(1, 23)}
         for number, (pin, _, _) in RASPBERRY_ZONE_PINS.items():
             zones[number] = self._read_pin(pin)
@@ -276,6 +331,7 @@ class HardwareBackend:
             except Exception as error:
                 self.errors['MCP23017'] = str(error)
         return {
+            'adc': adc,
             'zones': zones,
             'button': self._read_pin(CALL_BUTTON_GPIO),
             'actuators': {number: self._read_pin(pin, output=True) for number, (pin, _) in ACTUATOR_PINS.items()},
@@ -348,6 +404,12 @@ class HardwareBackend:
             except Exception as error:
                 failures.append(f'No se pudo cerrar I2C: {error}')
             self.bus = None
+        if self.spi is not None:
+            try:
+                self.spi.close()
+            except Exception as error:
+                failures.append(f'No se pudo cerrar SPI: {error}')
+            self.spi = None
         self.mcp_ready = False
         return failures
 
@@ -367,12 +429,13 @@ class DemoBackend:
         self.button = 1
         self.actuators = {number: 0 for number in ACTUATOR_PINS}
         self.rtc = None
+        self.adc = {0: 786, 1: 950}
 
     def connect(self):
         return self.snapshot()
 
     def snapshot(self):
-        return {'zones': dict(self.zones), 'button': self.button,
+        return {'adc': dict(self.adc), 'zones': dict(self.zones), 'button': self.button,
                 'actuators': dict(self.actuators), 'errors': {},
                 'time': datetime.now().strftime('%H:%M:%S')}
 

@@ -12,6 +12,7 @@ from tkinter import ttk, messagebox
 from gpio_hardware import (
     HardwareBackend, DemoBackend, RASPBERRY_ZONE_PINS,
     MCP23017_INPUT_BITS, ACTUATOR_PINS, ACTUATOR_NAMES,
+    ADC_CHANNELS, adc_voltage,
 )
 
 BG = '#f1f4f9'
@@ -136,7 +137,7 @@ class GPIOPanel:
         header.pack(fill='x')
         tk.Label(header, text='PANEL DE PRUEBAS GPIO', bg=INK, fg='white',
                  font=('Helvetica', 17, 'bold')).pack(anchor='w')
-        tk.Label(header, text=f'22 zonas  ·  Botón de Llamado  ·  {len(ACTUATOR_PINS)} actuadores  ·  I2C / RTC',
+        tk.Label(header, text=f'22 zonas  ·  Botón de Llamado  ·  {len(ACTUATOR_PINS)} actuadores  ·  I2C / RTC / SPI',
                  bg=INK, fg='#c6d1e3', font=('Helvetica', 10)).pack(anchor='w', pady=(4, 0))
         if self.demo:
             tk.Label(self.root, text='SIMULACIÓN · Sin acceso al hardware. Hacé clic en una zona para cambiarla.',
@@ -151,11 +152,11 @@ class GPIOPanel:
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill='both', expand=True, padx=12, pady=(0, 8))
         self.pages = {}
-        for name in ('Zonas y llamado', 'Actuadores', 'I2C y reloj'):
+        for name in ('Zonas y llamado', 'Actuadores', 'I2C y reloj', 'MCP3008'):
             page = ScrollPage(self.notebook)
             self.notebook.add(page, text=name)
             self.pages[str(page)] = page
-        inputs, outputs, tools = list(self.pages.values())
+        inputs, outputs, tools, adc = list(self.pages.values())
         ttk.Label(inputs.body, text='Zonas', style='Heading.TLabel').pack(anchor='w')
         ttk.Label(inputs.body, text='Verde: ACTIVA · Rojo: NORMAL · Gris: sin lectura. Entradas activas en bajo.',
                   wraplength=650).pack(anchor='w', pady=(4, 8))
@@ -220,6 +221,36 @@ class GPIOPanel:
         ttk.Label(tools.body, text='ID_SD (GPIO0/pin 27) e ID_SC (GPIO1/pin 28) deben estar libres de HAT. '
                   'GPIO14/pin 8 y GPIO15/pin 10 deben estar libres de UART.',
                   wraplength=650).pack(anchor='w', pady=10)
+        ttk.Label(adc.body, text='MCP3008 · Batería y fuente', style='Heading.TLabel').pack(anchor='w')
+        ttk.Label(adc.body, text='SPI0 / CE0 · CS: GPIO8 (24) · MISO: GPIO9 (21) · '
+                  'MOSI: GPIO10 (19) · SCK: GPIO11 (23)\n'
+                  'VREF = VDD = 5 V · Divisor por entrada: 100 kΩ arriba / 47 kΩ abajo.\n'
+                  'Ventrada = lectura × (5 / 1024) × (147 / 47)',
+                  wraplength=650, justify='left').pack(anchor='w', pady=10)
+        self.adc_labels = {}
+        for channel, name in ADC_CHANNELS.items():
+            box = ttk.LabelFrame(adc.body, text=f'CH{channel} · Tensión de {name.lower()}', padding=12)
+            box.pack(fill='x', pady=6)
+            label = ttk.Label(box, text='SIN LECTURA', font=('Helvetica', 13, 'bold'), wraplength=620)
+            label.pack(anchor='w')
+            self.adc_labels[channel] = label
+            if self.demo:
+                scale = tk.Scale(box, from_=0, to=1023, orient='horizontal', label='Lectura simulada',
+                                 command=lambda value, ch=channel: self.simulate_adc(ch, value))
+                scale.set(self.backend.adc[channel])
+                scale.pack(fill='x')
+        ttk.Label(adc.body, text='Límite nominal ≈ 15,64 V. A 16 V, el ADC recibiría ≈ 5,12 V, '
+                  'por encima de VREF y VDD: la lectura se satura y no permite medir 16 V. '
+                  'Con 1023 se avisa posible saturación; no puede determinarse cuánto se excedió el rango. '
+                  'El mayor valor calculado es ≈ 15,62 V. Ajustar el divisor/protección para medir 16 V.',
+                  foreground=RED, wraplength=650).pack(anchor='w', pady=12)
+        ttk.Label(adc.body, text='Con VDD a 5 V se requiere adaptación de niveles SPI, especialmente '
+                  'MISO hacia la Raspberry (GPIO de 3,3 V, no tolerantes a 5 V). '
+                  'Las tensiones son nominales; dependen de VREF, resistencias y carga del ADC. '
+                  'Una respuesta SPI sin error no confirma que el MCP3008 esté conectado.',
+                  wraplength=650).pack(anchor='w', pady=8)
+        self._button(adc.body, 'Leer una vez', self.refresh, anchor='w', pady=6)
+
         footer = ttk.Frame(self.root, padding=(14, 7))
         footer.pack(fill='x')
         self.status = ttk.Label(footer, text='Iniciando…', wraplength=660)
@@ -293,6 +324,7 @@ class GPIOPanel:
         self.call_card.set_state(None if raw is None else raw == 0)
         for number, raw in snapshot['actuators'].items():
             self.actuator_cards[number].set_state(None if raw is None else raw == 1, actuator=True)
+        self.render_adc(snapshot['adc'])
         known = sum(raw is not None for raw in snapshot['zones'].values())
         active = sum(raw == 0 for raw in snapshot['zones'].values())
         self.summary.configure(text=f'{active} activas · {known}/22 leídas')
@@ -305,6 +337,18 @@ class GPIOPanel:
             self.last_errors = dict(errors)
         mode = 'Monitoreando' if self.monitoring else 'En pausa · última lectura'
         self.status.configure(text=f'{mode} {snapshot["time"]}' + (' · Ver diagnóstico en I2C y reloj' if errors else ''))
+
+    def render_adc(self, readings):
+        for channel in ADC_CHANNELS:
+            raw = readings[channel]
+            text = 'SIN LECTURA' if raw is None else f'Digital: {raw} / 1023 · Tensión nominal: {adc_voltage(raw):.2f} V'
+            if raw == 1023:
+                text += '\nPOSIBLE SATURACIÓN: tensión al límite o fuera de rango.'
+            self.adc_labels[channel].configure(text=text, foreground=GRAY if raw is None else RED if raw == 1023 else INK)
+
+    def simulate_adc(self, channel, value):
+        self.backend.adc[channel] = int(value)
+        # El próximo snapshot respeta la pausa y el único hilo de trabajo.
 
     def refresh(self):
         self.timer = None
