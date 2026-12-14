@@ -11,7 +11,7 @@ from tkinter import ttk, messagebox
 
 from gpio_hardware import (
     HardwareBackend, DemoBackend, RASPBERRY_ZONE_PINS,
-    MCP23017_INPUT_BITS, ACTUATOR_PINS,
+    MCP23017_INPUT_BITS, ACTUATOR_PINS, ACTUATOR_NAMES,
 )
 
 BG = '#f1f4f9'
@@ -136,7 +136,7 @@ class GPIOPanel:
         header.pack(fill='x')
         tk.Label(header, text='PANEL DE PRUEBAS GPIO', bg=INK, fg='white',
                  font=('Helvetica', 17, 'bold')).pack(anchor='w')
-        tk.Label(header, text='22 zonas  ·  Botón de Llamado  ·  5 actuadores  ·  I2C / RTC',
+        tk.Label(header, text=f'22 zonas  ·  Botón de Llamado  ·  {len(ACTUATOR_PINS)} actuadores  ·  I2C / RTC',
                  bg=INK, fg='#c6d1e3', font=('Helvetica', 10)).pack(anchor='w', pady=(4, 0))
         if self.demo:
             tk.Label(self.root, text='SIMULACIÓN · Sin acceso al hardware. Hacé clic en una zona para cambiarla.',
@@ -188,7 +188,9 @@ class GPIOPanel:
         act_grid.pack(fill='x')
         self.actuator_cards = {}
         for number, (pin, physical) in ACTUATOR_PINS.items():
-            card = StateCard(act_grid, f'Actuador {number}', f'GPIO{pin} · BCM{pin}\nPin físico {physical}',
+            name = ACTUATOR_NAMES.get(number, f'Actuador {number}')
+            signal_name = 'ID_SC' if pin == 1 else f'GPIO{pin}'
+            card = StateCard(act_grid, name, f'{signal_name} · BCM{pin}\nPin físico {physical}',
                              action=lambda n=number: self.toggle_actuator(n))
             self.actuator_cards[number] = card
             act_grid.cards.append(card)
@@ -215,7 +217,8 @@ class GPIOPanel:
         self.log_widget = tk.Text(tools.body, height=12, wrap='word', bg='white', fg=INK,
                                   font=('Courier', 10), padx=10, pady=10, state='disabled')
         self.log_widget.pack(fill='both', expand=True)
-        ttk.Label(tools.body, text='ID_SD (GPIO0/pin 27) debe estar libre de HAT. GPIO15/pin 10 debe estar libre de UART.',
+        ttk.Label(tools.body, text='ID_SD (GPIO0/pin 27) e ID_SC (GPIO1/pin 28) deben estar libres de HAT. '
+                  'GPIO14/pin 8 y GPIO15/pin 10 deben estar libres de UART.',
                   wraplength=650).pack(anchor='w', pady=10)
         footer = ttk.Frame(self.root, padding=(14, 7))
         footer.pack(fill='x')
@@ -319,7 +322,8 @@ class GPIOPanel:
             self.status.configure(text='En pausa · se muestran las últimas lecturas; los actuadores siguen disponibles.')
 
     def toggle_actuator(self, number):
-        self.submit(f'Cambiando actuador {number}…', lambda: self.backend.toggle(number), self.render)
+        name = ACTUATOR_NAMES.get(number, f'Actuador {number}')
+        self.submit(f'Cambiando {name}…', lambda: self.backend.toggle(number), self.render)
 
     def all_off(self):
         self.submit('Ordenando OFF a todos los actuadores…', self.backend.all_off, self.render)

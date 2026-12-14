@@ -24,7 +24,7 @@ Para actualizar, cierre el panel, extraiga un nuevo paquete y ejecute instalar.s
 
 USO
 - Al abrir, configura las entradas con pull-up, inicializa MCP23017 si está
-  disponible y configura los cinco actuadores en OFF. Empieza a leer cada 0,5 s.
+  disponible y configura los nueve actuadores en OFF. Empieza a leer cada 0,5 s.
 - Zonas y llamado: 22 recuadros numerados y el Botón de Llamado.
   VERDE = ACTIVA, ROJO = NORMAL, GRIS = sin lectura / error.
 - Actuadores: un botón para cada salida. VERDE = ON, ROJO = OFF.
@@ -55,6 +55,10 @@ Actuador 2: GPIO18, pin 12
 Actuador 3: GPIO12, pin 32
 Actuador 4: GPIO26, pin 37
 Actuador 5: GPIO15, pin 10
+Router: ID_SC / GPIO1, pin 28
+Modem: GPIO14, pin 8
+Canal 1: GPIO25, pin 22
+Canal 2: GPIO24, pin 18
 Las otras zonas mantienen su asignación en MCP23017 a dirección 0x20.
 ID_SD debe estar libre de HAT y GPIO15 libre de UART.
 Entradas activas en bajo: el contacto conecta a GND.

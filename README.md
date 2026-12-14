@@ -1,6 +1,6 @@
 # Panel GPIO para Raspberry Pi
 
-Interfaz gráfica en **Python y Tkinter** para probar 22 zonas de entrada, un Botón de Llamado, cinco actuadores y los dispositivos I2C **MCP23017** y **DS3231**.
+Interfaz gráfica en **Python y Tkinter** para probar 22 zonas de entrada, un Botón de Llamado, nueve actuadores y los dispositivos I2C **MCP23017** y **DS3231**.
 
 El panel muestra las entradas en recuadros de colores y permite activar o desactivar cada actuador con un botón. Incluye un acceso directo para abrir la ventana desde el escritorio, sin usar un IDE.
 
@@ -8,7 +8,7 @@ El panel muestra las entradas en recuadros de colores y permite activar o desact
 
 - Monitoreo de las 22 zonas y del Botón de Llamado, con una nueva lectura aproximadamente cada **0,5 segundos** después de finalizar la anterior.
 - Botones para pausar, reanudar y realizar una lectura puntual.
-- Control independiente de los cinco actuadores y botón **Apagar todos**.
+- Control independiente de los nueve actuadores y botón **Apagar todos**.
 - Escaneo del bus I2C 1 e inicialización del MCP23017 como entradas con pull-up.
 - Lectura del DS3231 y ajuste de su fecha y hora a partir del sistema.
 - Diagnóstico de errores dentro de la ventana.
@@ -209,8 +209,12 @@ Dirección I2C: **`0x20`**. Las referencias GPA/GPB corresponden a los puertos d
 | 3 | 12 | 32 |
 | 4 | 26 | 37 |
 | 5 | 15 | 10 |
+| Router (ID_SC) | 1 | 28 |
+| Modem | 14 | 8 |
+| Canal 1 | 25 | 22 |
+| Canal 2 | 24 | 18 |
 
-**ID_SD / GPIO0** debe estar libre de la función de identificación de HAT y **GPIO15** debe estar libre de UART para usar estas asignaciones. Las entradas y salidas de la Raspberry trabajan a 3,3 V; los actuadores requieren una etapa de potencia adecuada para su carga.
+**ID_SD / GPIO0** e **ID_SC / GPIO1** deben estar libres de la función de identificación de HAT y **GPIO14 / GPIO15** deben estar libres de UART para usar estas asignaciones. Las entradas y salidas de la Raspberry trabajan a 3,3 V; los actuadores requieren una etapa de potencia adecuada para su carga.
 
 ## Simulación sin hardware
 

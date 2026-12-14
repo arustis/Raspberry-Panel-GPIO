@@ -27,6 +27,17 @@ ACTUATOR_PINS = {
     3: (12, 32),
     4: (26, 37),
     5: (15, 10),
+    6: (1, 28),  # ID_SC: Router
+    7: (14, 8),  # Modem
+    8: (25, 22),  # Canal 1
+    9: (24, 18),  # Canal 2
+}
+
+ACTUATOR_NAMES = {
+    6: "Router",
+    7: "Modem",
+    8: "Canal 1",
+    9: "Canal 2",
 }
 
 IODIRA = 0x00
